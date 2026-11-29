@@ -123,18 +123,23 @@ namespace PurrNet.Prediction.Tests.Editor
         }
 
         [Test]
-        public void DropsTheOldestPendingSampleBeyondCapacity()
+        public void BeyondCapacityTheOldestPendingSampleBecomesTheAnchor()
         {
-            var buffer = Create(10, 100f, capacity: 2);
+            var anchor = new Tracked(100f);
+            var buffer = new PredictedViewBuffer<Tracked>(Lerp, 10, anchor, 2);
             var oldest = new Tracked(110f);
             buffer.Add(11, oldest);
             buffer.Add(12, new Tracked(120f));
             buffer.Add(13, new Tracked(130f));
 
-            Assert.That(oldest.disposed, Is.True);
+            Assert.That(anchor.disposed, Is.True);
+            Assert.That(oldest.disposed, Is.False);
             Assert.That(buffer.Count, Is.EqualTo(2));
-            Assert.That(buffer.Sample(10.5d).value, Is.EqualTo(105f).Within(1e-4),
-                "the anchor still spans to the oldest surviving sample");
+            Assert.That(buffer.anchorTick, Is.EqualTo(11UL));
+            Assert.That(buffer.anchor.value, Is.EqualTo(110f));
+            Assert.That(buffer.Sample(10.5d).value, Is.EqualTo(110f).Within(1e-4),
+                "the view never blends from a state older than everything the buffer holds");
+            Assert.That(buffer.Sample(11.5d).value, Is.EqualTo(115f).Within(1e-4));
         }
 
         [Test]

@@ -23,6 +23,16 @@ namespace PurrNet.Prediction
         /// </summary>
         internal const double RelayViewOffsetSnapSeconds = 0.1d;
 
+        /// <summary>
+        /// Deepest the relayed view may sit behind the newest relayed sample. The window keeps a spike's lag
+        /// for <see cref="RelayViewLagWindow"/> ticks, and an offset that far past the current lag would hold
+        /// more samples than a view buffer keeps.
+        /// </summary>
+        internal const double RelayViewMaxDepthSeconds = 0.2d;
+
+        internal static int RelayViewMaxDepthTicks(int tickRate)
+            => Math.Max(1, (int)Math.Ceiling(RelayViewMaxDepthSeconds * Math.Max(1, tickRate)));
+
         private readonly double[] _relayViewLags = new double[RelayViewLagWindow];
         private int _relayViewLagCursor;
         private ulong _relayViewLagTick;
@@ -74,7 +84,8 @@ namespace PurrNet.Prediction
 
             int rate = Math.Max(1, tickRate);
             _relayViewOffset = NextRelayViewOffset(_hasRelayViewOffset ? _relayViewOffset : lag, lag, windowMax,
-                deltaTime * (double)rate, Math.Max(2d, RelayViewOffsetSnapSeconds * rate));
+                deltaTime * (double)rate, Math.Max(2d, RelayViewOffsetSnapSeconds * rate),
+                RelayViewMaxDepthTicks(rate));
             _hasRelayViewOffset = true;
         }
 
@@ -84,9 +95,13 @@ namespace PurrNet.Prediction
         /// offset moves toward the largest recent lag by at most
         /// <see cref="RelayViewOffsetGlideRate"/> of the elapsed ticks, so relayed objects speed
         /// up or slow down by that share at most; an excess above <paramref name="snapTicks"/>
-        /// is dropped at once.
+        /// is dropped at once. The offset never exceeds the lag by more than <paramref name="maxDepthTicks"/>.
         /// </summary>
         internal static double NextRelayViewOffset(double offset, double lag, double windowMax, double elapsedTicks,
+            double snapTicks, double maxDepthTicks)
+            => Math.Min(lag + maxDepthTicks, GlideRelayViewOffset(offset, lag, windowMax, elapsedTicks, snapTicks));
+
+        private static double GlideRelayViewOffset(double offset, double lag, double windowMax, double elapsedTicks,
             double snapTicks)
         {
             if (lag >= offset)

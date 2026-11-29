@@ -7,8 +7,9 @@ namespace PurrNet.Prediction.Tests.Editor
     {
         private const double Snap = 4d;
 
-        private static double Next(double offset, double lag, double windowMax, double elapsed = 1d)
-            => PredictionManager.NextRelayViewOffset(offset, lag, windowMax, elapsed, Snap);
+        private static double Next(double offset, double lag, double windowMax, double elapsed = 1d,
+            double maxDepth = 100d)
+            => PredictionManager.NextRelayViewOffset(offset, lag, windowMax, elapsed, Snap, maxDepth);
 
         [Test]
         public void ALateFrameHoldsTheViewByGrowingTheOffsetToTheLag()
@@ -32,6 +33,27 @@ namespace PurrNet.Prediction.Tests.Editor
             Assert.That(Next(3.99d, 2d, 4d), Is.EqualTo(4d));
             Assert.That(Next(4d, 2d, 4d), Is.EqualTo(4d));
             Assert.That(Next(6d, 2d, 4d, -1d), Is.EqualTo(6d));
+        }
+
+        [Test]
+        public void TheOffsetNeverSitsDeeperThanTheCapBehindTheLag()
+        {
+            Assert.That(Next(9d, 2d, 9d, maxDepth: 5d), Is.EqualTo(7d));
+            Assert.That(Next(6d, 2d, 9d, maxDepth: 5d), Is.EqualTo(6d + PredictionManager.RelayViewOffsetGlideRate).Within(1e-9));
+            Assert.That(Next(3d, 5.5d, 5.5d, maxDepth: 1d), Is.EqualTo(5.5d), "a late frame still holds the view");
+        }
+
+        [Test]
+        public void TheCapHoldsAFullDepthInAViewBuffer()
+        {
+            foreach (int tickRate in new[] { 20, 30, 50, 64, 128 })
+            {
+                int depth = PredictionManager.RelayViewMaxDepthTicks(tickRate);
+                Assert.That(PredictionManager.GetViewBufferCapacity(tickRate), Is.GreaterThanOrEqualTo(depth + 2),
+                    $"{tickRate} Hz keeps the anchor and the sample after the presented tick");
+                Assert.That(PredictionManager.GetViewBufferCapacity(tickRate),
+                    Is.GreaterThanOrEqualTo(PredictionManager.GetViewInterpolationMaxBufferSize(tickRate) + 2));
+            }
         }
 
         [Test]
