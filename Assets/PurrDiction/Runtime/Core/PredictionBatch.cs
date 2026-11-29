@@ -17,23 +17,28 @@ namespace PurrNet.Prediction
     }
 
     /// <summary>
-    /// While alive, anything spawned is attributed to one identity, as it is while that identity simulates alone.
+    /// While alive, anything spawned is attributed to one identity and lag-compensated queries describe its owner's
+    /// screen, as they do while that identity simulates alone.
     /// </summary>
     public readonly struct PredictionSpawnCreatorScope : IDisposable
     {
         private readonly PredictionManager _manager;
         private readonly PredictionManager.SpawnCreatorScope _previous;
+        private readonly PredictionManager.LagCompensationViewerScope _previousViewer;
 
-        internal PredictionSpawnCreatorScope(PredictionManager manager, PredictedComponentID creator)
+        internal PredictionSpawnCreatorScope(PredictionManager manager, PredictedComponentID creator, PlayerID? viewer)
         {
             _manager = manager;
             _previous = manager ? manager.EnterSpawnCreator(creator) : default;
+            _previousViewer = manager ? manager.EnterLagCompensationViewer(viewer) : default;
         }
 
         public void Dispose()
         {
-            if (_manager)
-                _manager.ExitSpawnCreator(_previous);
+            if (!_manager)
+                return;
+            _manager.ExitLagCompensationViewer(_previousViewer);
+            _manager.ExitSpawnCreator(_previous);
         }
     }
 
@@ -45,13 +50,16 @@ namespace PurrNet.Prediction
         public virtual IPredictionBatch simulationBatch => null;
 
         /// <summary>
-        /// Attributes spawns to this identity until disposed, for work a batch does on this identity's behalf.
+        /// Attributes spawns to this identity and lag-compensated queries to its owner until disposed, for work a batch
+        /// does on this identity's behalf.
         /// </summary>
-        public PredictionSpawnCreatorScope EnterSpawnCreatorScope() => new(predictionManager, id);
+        public PredictionSpawnCreatorScope EnterSpawnCreatorScope() => new(predictionManager, id, owner);
 
         internal void RunBatchedPreSimulate(ulong tick, float delta)
         {
-            var previousCreator = predictionManager.EnterSpawnCreator(id);
+            var manager = predictionManager;
+            var previousCreator = manager.EnterSpawnCreator(id);
+            var previousViewer = manager.EnterLagCompensationViewer(owner);
             try
             {
                 SimulateModules(tick, delta);
@@ -59,7 +67,8 @@ namespace PurrNet.Prediction
             }
             finally
             {
-                predictionManager.ExitSpawnCreator(previousCreator);
+                manager.ExitLagCompensationViewer(previousViewer);
+                manager.ExitSpawnCreator(previousCreator);
             }
         }
 
