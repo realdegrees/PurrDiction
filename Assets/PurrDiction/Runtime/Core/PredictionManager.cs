@@ -601,6 +601,12 @@ namespace PurrNet.Prediction
             if (_worldKeptForPromotion)
                 return;
 
+            if (_worldKeptAfterDisconnect)
+            {
+                _worldKeptAfterDisconnect = false;
+                CleanupAllSystems();
+            }
+
             RegisterScene();
 
             tickRate = networkManager.tickModule.tickRate;
@@ -749,10 +755,33 @@ namespace PurrNet.Prediction
 
             _worldKeptForPromotion = false;
             _migrationRejoiners.Clear();
+
+            // PurrNet despawns scene objects when a client's connection ends, whatever its rules. A client whose rules
+            // keep spawned objects keeps the simulated world with them, frozen where the session left it, until it
+            // spawns again or the scene unloads.
+            if (KeepsWorldAfterDisconnect())
+            {
+                _worldKeptAfterDisconnect = true;
+                return;
+            }
+
+            _worldKeptAfterDisconnect = false;
             CleanupAllSystems();
         }
 
+        private bool KeepsWorldAfterDisconnect()
+        {
+            var manager = networkManager;
+            if (!manager || manager.isServer || manager.isTranferingToNewServer || _systemsCount == 0)
+                return false;
+
+            var rules = manager.networkRules;
+            return rules && !rules.ShouldCleanupSpawnedObjectsOnDisconnect() &&
+                   manager.clientState != ConnectionState.Connected;
+        }
+
         private bool _worldKeptForPromotion;
+        private bool _worldKeptAfterDisconnect;
 
         // Players from the old session that reconnected to this promoted host but do not observe it yet, with the
         // time they stop being waited for. The NetworkManager forgets them once they join; they only observe
