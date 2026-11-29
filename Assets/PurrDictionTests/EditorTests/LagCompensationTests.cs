@@ -213,14 +213,35 @@ namespace PurrNet.Prediction.Tests.Editor
             clock.Latch(6, false);
             clock.Latch(7, false);
             Assert.That(clock.hasPendingLatch, Is.True);
-            Assert.That(clock.Advance(0.5f / tickRate), Is.EqualTo(6d).Within(1e-6));
-            Assert.That(clock.bufferSize, Is.EqualTo(1));
+            // The replaced latch's tick still plays: the view keeps a tick's pace through both.
+            Assert.That(clock.Advance(0.5f / tickRate), Is.EqualTo(5.5d).Within(1e-6));
+            Assert.That(clock.bufferSize, Is.EqualTo(2));
 
             clock.Advance(0.5f / tickRate);
             Assert.That(clock.hasPendingLatch, Is.False);
             clock.Latch(8, true);
             Assert.That(clock.hasPendingLatch, Is.False);
-            Assert.That(clock.Advance(0.5f / tickRate), Is.EqualTo(7d).Within(1e-6));
+            Assert.That(clock.Advance(0.5f / tickRate), Is.EqualTo(6.5d).Within(1e-6));
+        }
+
+        [Test]
+        public void ViewClockKeepsATicksPaceWhenFramesRunSeveralTicks()
+        {
+            const int tickRate = 50;
+            const float tick = 1f / tickRate;
+            var clock = new PredictionViewClock(tickRate, 0);
+            ulong simulated = 0;
+            double last = clock.viewTick;
+            // Frames of 1.2 ticks: most simulate one tick, every fifth simulates two and latches only the second.
+            for (int frame = 1; frame <= 50; frame++)
+            {
+                ulong due = (ulong)(frame * 1.2);
+                while (simulated < due) clock.Latch(++simulated, false);
+                double now = clock.Advance(1.2f * tick);
+                if (frame > 10)
+                    Assert.That(now - last, Is.EqualTo(1.2d).Within(0.21d), $"frame {frame} moves a frame's worth of ticks");
+                last = now;
+            }
         }
 
         [Test]

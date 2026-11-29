@@ -13,6 +13,7 @@ namespace PurrNet.Prediction
 
         private readonly InterpolatedWithDispose<Sample> _buffer;
         private double? _pendingLatch;
+        private double _lastSampleTick;
 
         public int tickRate { get; }
 
@@ -39,6 +40,7 @@ namespace PurrNet.Prediction
         {
             this.tickRate = tickRate;
             viewTick = initialTick;
+            _lastSampleTick = initialTick;
             _buffer = new InterpolatedWithDispose<Sample>(
                 Lerp,
                 1f / tickRate,
@@ -68,9 +70,18 @@ namespace PurrNet.Prediction
             lastAdvanceTrimmed = false;
             if (_pendingLatch.HasValue)
             {
+                // The buffer plays each sample over one tick, but a frame that simulated several ticks latches only its
+                // newest. The ticks it skipped go in too, so the view keeps a tick's pace instead of covering all of them
+                // in one tick's time. A gap longer than the buffer holds is a stall, and is taken in one step as before.
+                double latched = _pendingLatch.Value;
+                double gap = latched - _lastSampleTick;
+                double first = gap > 1d && gap <= _buffer.maxBufferSize ? _lastSampleTick + 1d : latched;
                 int depthBeforeAdd = _buffer.bufferSize;
-                _buffer.Add(new Sample { tick = _pendingLatch.Value });
-                lastAdvanceTrimmed = _buffer.bufferSize <= depthBeforeAdd;
+                int added = 0;
+                for (double tick = first; tick <= latched; tick += 1d, added++)
+                    _buffer.Add(new Sample { tick = tick });
+                lastAdvanceTrimmed = _buffer.bufferSize < depthBeforeAdd + added;
+                _lastSampleTick = latched;
                 _pendingLatch = null;
             }
 
