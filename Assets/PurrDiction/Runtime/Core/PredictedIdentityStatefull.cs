@@ -949,6 +949,23 @@ namespace PurrNet.Prediction
         public ulong viewAnchorTick => _interpolatedState?.anchorTick ?? 0;
 
         /// <summary>
+        /// The state of the newest view sample at or before the presented tick (<see cref="viewAnchorTick"/>),
+        /// unblended, for presentation that must not be interpolated field by field. False before the view
+        /// buffer exists. The value is transient and must not be disposed.
+        /// </summary>
+        public bool TryGetViewAnchorState(out STATE state)
+        {
+            if (_interpolatedState == null)
+            {
+                state = default;
+                return false;
+            }
+
+            state = _interpolatedState.anchor.state;
+            return true;
+        }
+
+        /// <summary>
         /// Prediction tick of the next pending view sample, or 0 when the view is holding its
         /// newest state. A gap larger than one tick from <see cref="viewAnchorTick"/> means the view
         /// is gliding across ticks that were never latched.
