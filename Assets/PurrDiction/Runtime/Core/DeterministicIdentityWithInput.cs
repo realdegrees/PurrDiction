@@ -36,7 +36,6 @@ namespace PurrNet.Prediction
         protected virtual void UpdateInput(ref INPUT input) { }
 
         private INPUT? _lastInput;
-        private ulong _lastInputTick;
         // First tick this identity prepared its own input since it last changed owner; inputs before it
         // belong to a previous owner, which the server does not extrapolate from.
         private ulong? _firstOwnInputTick;
@@ -134,13 +133,14 @@ namespace PurrNet.Prediction
         {
             if (IsOwner())
             {
-                return _inputHistory.TryGet(tick, out var input) ? PurrCopy<INPUT>.Copy(input) : GetMissingOwnInput(tick, delta);
+                return _inputHistory.TryGet(tick, out var input) ? PurrCopy<INPUT>.Copy(input) : GetMissingOwnInput(tick);
             }
 
             switch (_extrapolateInput)
             {
                 case true when _inputHistory.TryGetClosest(tick, out var extrainput, out var distanceInTicks):
-                    if (distanceInTicks > GetMaxExtrapolationTicks(delta))
+                    uint maxInputs = (uint)Mathf.CeilToInt(_repeatInputFactor * 10 / (delta * 60));
+                    if (distanceInTicks > maxInputs)
                     {
                         return GetDefaultInput();
                     }
@@ -154,31 +154,18 @@ namespace PurrNet.Prediction
             }
         }
 
-        private uint GetMaxExtrapolationTicks(float delta)
-            => (uint)Mathf.CeilToInt(_repeatInputFactor * 10 / (delta * 60));
-
         // A client that moves its lead ahead skips ticks, so it never prepared or sent input for them. The
-        // server extrapolates those from the last input it received, so the owner predicts them the same way,
-        // up to the same number of ticks.
-        private INPUT GetMissingOwnInput(ulong tick, float delta)
+        // server extrapolates those from the last input it received, so the owner predicts them the same way.
+        private INPUT GetMissingOwnInput(ulong tick)
         {
             var manager = predictionManager;
             if (!manager || !manager.extrapolateMissingInputs || !_firstOwnInputTick.HasValue ||
-                tick < _firstOwnInputTick.Value)
+                tick < _firstOwnInputTick.Value || !_inputHistory.ReadOrPrevious(tick, out var previous))
                 return GetDefaultInput();
 
-            ulong reach = System.Math.Min(GetMaxExtrapolationTicks(delta), tick - _firstOwnInputTick.Value);
-            for (ulong distance = 1; distance <= reach; distance++)
-            {
-                if (!_inputHistory.TryGet(tick - distance, out var previous))
-                    continue;
-
-                var copy = PurrCopy<INPUT>.Copy(previous);
-                ModifyExtrapolatedInput(ref copy);
-                return copy;
-            }
-
-            return GetDefaultInput();
+            var copy = PurrCopy<INPUT>.Copy(previous);
+            ModifyExtrapolatedInput(ref copy);
+            return copy;
         }
 
         protected virtual void LateSimulate(INPUT input, ref STATE state, sfloat delta) {}
@@ -211,7 +198,7 @@ namespace PurrNet.Prediction
                 ConsumeUploadedInputBits(tick, _queuedInput != null);
                 if (_queuedInput == null)
                 {
-                    _inputHistory.Write(tick, GetMissingServerInput(tick, extrapolate));
+                    _inputHistory.Write(tick, GetMissingServerInput(extrapolate));
                     return;
                 }
 
@@ -219,7 +206,6 @@ namespace PurrNet.Prediction
                 SanitizeInput(ref input);
                 _lastInput?.Dispose();
                 _lastInput = input;
-                _lastInputTick = tick;
                 _inputHistory.Write(tick, Packer.Copy(input));
                 _queuedInput = null;
             }
@@ -227,9 +213,8 @@ namespace PurrNet.Prediction
 
         // A tick the owner sent no input for is extrapolated from the last received input, the same way
         // clients extrapolate remote players, so one-shot inputs reset in ModifyExtrapolatedInput do not repeat.
-        // _lastInput keeps the received input, so the modification is applied once rather than compounding. Past the
-        // extrapolation limit the input is default, so an owner that stopped sending lets go of what it held.
-        private INPUT GetMissingServerInput(ulong tick, bool extrapolate)
+        // _lastInput keeps the received input, so the modification is applied once rather than compounding.
+        private INPUT GetMissingServerInput(bool extrapolate)
         {
             if (!extrapolate)
             {
@@ -237,7 +222,7 @@ namespace PurrNet.Prediction
                 _lastInput = null;
             }
 
-            if (!_lastInput.HasValue || tick - _lastInputTick > GetMaxExtrapolationTicks(predictionManager.tickDelta))
+            if (!_lastInput.HasValue)
                 return GetDefaultInput();
 
             var input = Packer.Copy(_lastInput.Value);

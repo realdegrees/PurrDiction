@@ -45,7 +45,7 @@ namespace PurrNet.Prediction
             BuiltInSystems.Players |
             BuiltInSystems.Random;
         [SerializeField] private PredictedPrefabs _predictedPrefabs;
-        [Tooltip("When a client's input for a tick is missing, reuse its last known input, passed through ModifyExtrapolatedInput, instead of simulating with default input, for as long as the identity's Repeat Input Factor allows. This covers inputs that have not reached the server and the ticks a client skips when it moves its lead ahead.")]
+        [Tooltip("When a client's input for a tick is missing, reuse its last known input, passed through ModifyExtrapolatedInput, instead of simulating with default input. This covers inputs that have not reached the server and the ticks a client skips when it moves its lead ahead.")]
         [SerializeField] private bool _extrapolateMissingInputs = true;
 
         internal bool extrapolateMissingInputs => _extrapolateMissingInputs;

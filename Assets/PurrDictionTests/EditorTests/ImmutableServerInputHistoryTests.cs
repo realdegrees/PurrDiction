@@ -152,41 +152,6 @@ namespace PurrNet.Prediction.Tests.Editor
         }
 
         [Test]
-        public void MissingInputIsDefaultPastTheExtrapolationLimit()
-        {
-            using var fixture = new Fixture();
-            var identity = fixture.Add<ExtrapolatingInputProbe>(836);
-            fixture.Upload(identity, 77, new PlayerID(5, false));
-            identity.PrepareInput(true, false, 10, true);
-
-            // The default repeat factor of 0.8 reaches 3 ticks at 20 Hz.
-            for (ulong tick = 11; tick <= 15; tick++)
-            {
-                identity.PrepareInput(true, false, tick, true);
-                fixture.Capture(tick);
-                fixture.AssertInput(tick, 836, tick <= 13 ? 77 + ExtrapolatingInputProbe.Offset : 0);
-            }
-
-            fixture.Upload(identity, 78, new PlayerID(5, false));
-            identity.PrepareInput(true, false, 16, true);
-            identity.PrepareInput(true, false, 17, true);
-            fixture.Capture(17);
-            fixture.AssertInput(17, 836, 78 + ExtrapolatingInputProbe.Offset);
-        }
-
-        [Test]
-        public void OwnerStopsExtrapolatingSkippedTicksAtTheSameLimitAsTheServer()
-        {
-            using var fixture = new Fixture();
-            var identity = fixture.Add<ExtrapolatingInputProbe>(837);
-            identity.nextValue = 77;
-            identity.PrepareInput(false, true, 10, true);
-
-            Assert.That(fixture.OwnInputAt(identity, 13), Is.EqualTo(77 + ExtrapolatingInputProbe.Offset));
-            Assert.That(fixture.OwnInputAt(identity, 14), Is.EqualTo(0));
-        }
-
-        [Test]
         public void MissingInputWithoutExtrapolationIsDefaultAndForgetsTheLastInput()
         {
             using var fixture = new Fixture();
@@ -630,11 +595,7 @@ namespace PurrNet.Prediction.Tests.Editor
             internal int EntryCount(ulong tick) => Get<PredictionManager.CachedInputEntries>(Block(tick), "entries").Count;
             internal PredictedObjectID FirstEntryRoot(ulong tick)
                 => Get<PredictedObjectID>(Get<PredictionManager.CachedInputEntries>(Block(tick), "entries")[0], "rootId");
-            internal void SetRate(int rate)
-            {
-                Set(typeof(PredictionManager), manager, "<tickRate>k__BackingField", rate);
-                Set(typeof(PredictionManager), manager, "<tickDelta>k__BackingField", 1f / rate);
-            }
+            internal void SetRate(int rate) => Set(typeof(PredictionManager), manager, "<tickRate>k__BackingField", rate);
             internal void Clear() => Invoke(manager, "DisposeInputBlockCache");
 
             // A captured block is its payload packer plus the entry table that addresses it.

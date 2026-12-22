@@ -62,11 +62,9 @@ session left it: the manager stops ticking and keeps its systems, as it already 
 the manager spawns again with a kept world, it cleans that world up first; a transfer to a new server and a host's own
 shutdown clean up as before.
 
-### Missing input drops presses and lets go after the repeat limit
-When a client's input for a tick had not arrived, the server wrote the last received input again, unchanged and for as
-long as the gap lasted: a single press fired again on every missing tick, and a client that stopped sending kept walking
-until it disconnected. The repeated input now goes through `ModifyExtrapolatedInput`, where a game clears its presses,
-and after `_repeatInputFactor`'s number of ticks it becomes the default input. An owner that skips ticks when it moves
-its lead ahead predicts them by the same rule. This was an upstream bug. Upstream fixed the repeated presses after 1.5,
-in 2b116866, which this patch takes over, but it removed the limit on the server. When following a version that has
-that commit, only the limit is left to carry.
+### Missing input does not repeat presses
+When a client's input for a tick had not arrived, the server wrote the last received input again unchanged, so a single
+press fired again on every missing tick. The repeated input now goes through `ModifyExtrapolatedInput`, where a game
+clears its presses, and what is held stays held until the client's next input. An owner that skips ticks when it moves
+its lead ahead predicts them the same way. This was an upstream bug, and the patch is the input part of upstream's own
+fix, 2b116866. It drops out when the fork follows a version that has that commit.
